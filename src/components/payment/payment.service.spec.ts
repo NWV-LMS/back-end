@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { PaymentStatus } from '@prisma/client';
+import { PaymentStatus, Prisma } from '@prisma/client';
 import { PaymentService } from './payment.service';
 import { DatabaseService } from '../../database/database.service';
 
@@ -123,6 +123,82 @@ describe('PaymentService', () => {
           data: expect.objectContaining({ status: PaymentStatus.PENDING }),
         }),
       );
+    });
+
+    it('stores a trimmed Idempotency-Key on the payment', async () => {
+      (db.student.findFirst as jest.Mock).mockResolvedValue(fakeStudent);
+      (db.payment.create as jest.Mock).mockResolvedValue(fakePayment);
+
+      await service.create(
+        ORG,
+        { student_id: STUDENT_ID, amount: 5000, method: 'CASH' },
+        CASHIER_ID,
+        '  retry-key-1  ',
+      );
+
+      expect(db.payment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ idempotency_key: 'retry-key-1' }),
+        }),
+      );
+    });
+
+    it('returns the original payment when a retry hits the unique index', async () => {
+      (db.student.findFirst as jest.Mock).mockResolvedValue(fakeStudent);
+      (db.payment.create as jest.Mock).mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: '5.22.0',
+        }),
+      );
+      (db.payment.findFirst as jest.Mock).mockResolvedValue(fakePayment);
+
+      const result = await service.create(
+        ORG,
+        { student_id: STUDENT_ID, amount: 5000, method: 'CASH' },
+        CASHIER_ID,
+        'retry-key-1',
+      );
+
+      expect(db.payment.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { organization_id: ORG, idempotency_key: 'retry-key-1' },
+        }),
+      );
+      expect(result.id).toBe(PAYMENT_ID);
+    });
+
+    it('still surfaces a unique violation when no key was sent', async () => {
+      (db.student.findFirst as jest.Mock).mockResolvedValue(fakeStudent);
+      (db.payment.create as jest.Mock).mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: '5.22.0',
+        }),
+      );
+
+      await expect(
+        service.create(
+          ORG,
+          { student_id: STUDENT_ID, amount: 5000, method: 'CASH' },
+          CASHIER_ID,
+        ),
+      ).rejects.toThrow(Prisma.PrismaClientKnownRequestError);
+      expect(db.payment.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('rejects an Idempotency-Key longer than the column', async () => {
+      (db.student.findFirst as jest.Mock).mockResolvedValue(fakeStudent);
+
+      await expect(
+        service.create(
+          ORG,
+          { student_id: STUDENT_ID, amount: 5000, method: 'CASH' },
+          CASHIER_ID,
+          'k'.repeat(256),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(db.payment.create).not.toHaveBeenCalled();
     });
 
     it('verifies student belongs to same org (not different org)', async () => {

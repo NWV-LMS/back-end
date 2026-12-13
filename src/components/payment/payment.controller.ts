@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Headers,
   Post,
   Patch,
   Delete,
@@ -37,8 +38,14 @@ export class PaymentController {
     @OrganizationId() organizationId: string,
     @CurrentUser('sub') cashierUserId: string,
     @Body() input: CreatePaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<PaymentResponseDto> {
-    return this.paymentService.create(organizationId, input, cashierUserId);
+    return this.paymentService.create(
+      organizationId,
+      input,
+      cashierUserId,
+      idempotencyKey,
+    );
   }
 
   @Get()

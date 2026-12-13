@@ -28,6 +28,7 @@ export class PaymentService {
     organizationId: string,
     input: CreatePaymentDto,
     cashierUserId: string,
+    idempotencyKey?: string,
   ): Promise<PaymentResponseDto> {
     const student = await this.database.student.findFirst({
       where: { id: input.student_id, organization_id: organizationId },
@@ -37,21 +38,56 @@ export class PaymentService {
       throw new BadRequestException('Student not found in this organization');
     }
 
-    const payment = await this.database.payment.create({
-      data: {
-        organization_id: organizationId,
-        student_id: input.student_id,
-        amount: input.amount,
-        method: input.method,
-        status: input.status ?? PaymentStatus.COMPLETED,
-        description: input.description,
-        cashier_user_id: cashierUserId,
-        receipt_number: await this.generateReceiptNumber(organizationId),
-      },
-      include: { student: { select: { name: true } } },
-    });
+    const key = this.normalizeIdempotencyKey(idempotencyKey);
 
-    return this.toResponseDto(payment);
+    try {
+      const payment = await this.database.payment.create({
+        data: {
+          organization_id: organizationId,
+          student_id: input.student_id,
+          amount: input.amount,
+          method: input.method,
+          status: input.status ?? PaymentStatus.COMPLETED,
+          description: input.description,
+          cashier_user_id: cashierUserId,
+          receipt_number: await this.generateReceiptNumber(organizationId),
+          idempotency_key: key ?? null,
+        },
+        include: { student: { select: { name: true } } },
+      });
+
+      return this.toResponseDto(payment);
+    } catch (error) {
+      // A retry that lost the race against the original request is rejected by
+      // the unique index. That is the constraint doing its job, not a failure:
+      // return the payment the first request created.
+      if (
+        key &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await this.database.payment.findFirst({
+          where: { organization_id: organizationId, idempotency_key: key },
+          include: { student: { select: { name: true } } },
+        });
+        if (existing) return this.toResponseDto(existing);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * See BillingService.normalizeIdempotencyKey — same contract, same limits.
+   */
+  private normalizeIdempotencyKey(raw?: string | null): string | undefined {
+    const key = raw?.trim();
+    if (!key) return undefined;
+    if (key.length > 255) {
+      throw new BadRequestException(
+        'Idempotency-Key must be at most 255 characters',
+      );
+    }
+    return key;
   }
 
   async findAll(

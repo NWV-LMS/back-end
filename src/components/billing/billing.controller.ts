@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseUUIDPipe,
   Post,
@@ -76,12 +77,14 @@ export class BillingController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @CurrentUser('sub') cashierUserId: string,
     @Body() dto: PayInvoiceDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<{ message: string; invoice: InvoiceResponseDto }> {
     return this.billingService.payInvoice(
       organizationId,
       id,
       cashierUserId,
       dto,
+      idempotencyKey,
     );
   }
 }

@@ -349,6 +349,9 @@ model Payment {
   status          PaymentStatus @default(COMPLETED)
   description     String?
   receipt_number  String?
+  // Set when the caller sends an Idempotency-Key header. The unique index below
+  // turns a retried request into a lookup instead of a second payment.
+  idempotency_key String?       @db.VarChar(255)
   cashier_user_id String?       @db.Uuid
   paid_at         DateTime      @default(now())
   created_at      DateTime      @default(now())
@@ -359,6 +362,7 @@ model Payment {
   cashier         User?         @relation("PaymentCashier", fields: [cashier_user_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, receipt_number])
+  @@unique([organization_id, idempotency_key])
   @@index([organization_id])
   @@index([organization_id, status])
   @@index([student_id])
