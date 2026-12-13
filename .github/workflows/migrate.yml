@@ -1,0 +1,64 @@
+name: Migrate database
+
+# There was no step anywhere that ran `prisma migrate deploy` against the
+# deployed database: Vercel builds only call `prisma generate` (postinstall),
+# and `build:vercel` is dead code. A deploy that relied on a new column
+# therefore went green and then 500'd at runtime.
+#
+# This job applies pending migrations. Two rules make running it outside the
+# deploy safe:
+#
+#   1. Migrations must be backward compatible (expand, then contract in a later
+#      release). The old and new code both have to work while this runs, because
+#      Vercel deploys master in parallel with this workflow.
+#   2. It needs the DATABASE_URL repository secret. Until that secret exists the
+#      job fails loudly — a silent skip is how the gap survived this long.
+#
+# Preview deployments use their own environment; if the preview database is a
+# separate one, run this workflow manually against it.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch: {}
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail if the database URL is not configured
+        run: |
+          if [ -z "${{ secrets.DATABASE_URL }}" ]; then
+            echo "::error::DATABASE_URL secret is not set — migrations did not run."
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Report migration status
+        run: npx prisma migrate status
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
