@@ -100,6 +100,7 @@ export class EnrollmentService {
         group_id: dto.group_id,
         monthly_fee: dto.monthly_fee ?? 0,
         discount_amount: dto.discount_amount ?? 0,
+        billing_active: dto.billing_active ?? true,
       },
       include: ENROLLMENT_INCLUDE,
     });
@@ -305,6 +306,7 @@ export class EnrollmentService {
         group_id: dto.group_id,
         monthly_fee: dto.monthly_fee,
         discount_amount: dto.discount_amount,
+        billing_active: dto.billing_active,
       },
       include: ENROLLMENT_INCLUDE,
     });
@@ -320,13 +322,21 @@ export class EnrollmentService {
   ): Promise<DeleteEnrollmentResponseDto> {
     const enrollment = await this.findOne(id, organizationId, actor);
 
-    const relatedAttendance = await this.database.attendance.count({
-      where: { enrollment_id: id },
-    });
+    const [relatedAttendance, relatedProgress, relatedInvoiceItems] =
+      await Promise.all([
+        this.database.attendance.count({ where: { enrollment_id: id } }),
+        this.database.progress.count({ where: { enrollment_id: id } }),
+        this.database.invoiceItem.count({ where: { enrollment_id: id } }),
+      ]);
 
-    const relatedProgress = await this.database.progress.count({
-      where: { enrollment_id: id },
-    });
+    // InvoiceItem.enrollment is ON DELETE RESTRICT, so a hard delete would fail
+    // with an opaque Prisma P2003 ("Database request error"). Explain the
+    // supported path instead: stop billing, keep the financial history.
+    if (relatedInvoiceItems > 0) {
+      throw new BadRequestException(
+        'This enrollment is referenced by invoices and cannot be deleted. Set billing_active=false to stop invoicing it.',
+      );
+    }
 
     await this.database.$transaction(async (tx) => {
       if (relatedAttendance > 0) {

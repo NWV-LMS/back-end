@@ -1,4 +1,11 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsUUID,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateEnrollmentDto {
@@ -23,4 +30,10 @@ export class CreateEnrollmentDto {
   @IsNumber({}, { message: 'discount_amount must be a number' })
   @Min(0, { message: 'discount_amount must be >= 0' })
   discount_amount?: number;
+
+  // Whether this enrollment takes part in monthly invoicing. Defaults to true.
+  // Set to false to stop billing a student without deleting their records.
+  @IsOptional()
+  @IsBoolean({ message: 'billing_active must be a boolean' })
+  billing_active?: boolean;
 }

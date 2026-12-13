@@ -26,6 +26,7 @@ export interface EnrollmentResponseDto {
   enrolled_at: Date;
   monthly_fee: string;
   discount_amount: string;
+  billing_active: boolean;
   student?: StudentSummary;
   group?: GroupSummary;
 }

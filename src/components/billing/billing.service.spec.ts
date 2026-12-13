@@ -1,6 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { Prisma, InvoiceStatus, PaymentStatus } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  Prisma,
+  InvoiceStatus,
+  PaymentStatus,
+  StudentStatus,
+} from '@prisma/client';
 import { BillingService } from './billing.service';
 import { DatabaseService } from '../../database/database.service';
 
@@ -65,7 +74,11 @@ describe('BillingService', () => {
         deleteMany: jest.fn(),
         createMany: jest.fn(),
       },
-      payment: { create: jest.fn(), aggregate: jest.fn() },
+      payment: {
+        create: jest.fn(),
+        aggregate: jest.fn(),
+        findFirst: jest.fn(),
+      },
       $transaction: jest.fn(),
       $queryRaw: jest.fn().mockResolvedValue([{ id: INVOICE_ID }]),
     };
@@ -110,6 +123,28 @@ describe('BillingService', () => {
       const result = await service.generateInvoices(ORG, { month: '2026-05' });
       expect(result).toMatchObject({ created: 0, updated: 0 });
       expect(db.$transaction).not.toHaveBeenCalled();
+    });
+
+    // Regression: a soft-deleted student (or one whose group already ended) was
+    // invoiced every month forever, and there was no API to stop it.
+    it('excludes deleted students, finished groups and not-yet-enrolled students', async () => {
+      (db.enrollment.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.generateInvoices(ORG, { month: '2026-05' });
+
+      const where = (db.enrollment.findMany as jest.Mock).mock.calls[0][0]
+        .where;
+      expect(where.student).toEqual({
+        status: { not: StudentStatus.DELETED },
+        deleted_at: null,
+      });
+      expect(where.group).toEqual({
+        end_date: { gte: new Date('2026-05-01T00:00:00.000Z') },
+      });
+      expect(where.enrolled_at).toEqual({
+        lt: new Date('2026-06-01T00:00:00.000Z'),
+      });
+      expect(where.billing_active).toBe(true);
     });
 
     it('creates one invoice per student (not per enrollment)', async () => {
@@ -355,6 +390,99 @@ describe('BillingService', () => {
       expect(db.invoice.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ status: InvoiceStatus.PAID }),
+        }),
+      );
+    });
+
+    it('does not charge again when the same Idempotency-Key is replayed', async () => {
+      (db.invoice.findFirst as jest.Mock)
+        .mockResolvedValueOnce({
+          id: INVOICE_ID,
+          student_id: STUDENT_A,
+          amount_due: new Prisma.Decimal('5000'),
+          amount_paid: new Prisma.Decimal('5000'),
+          status: InvoiceStatus.PAID,
+          due_date: new Date(),
+        })
+        .mockResolvedValueOnce(
+          fakeInvoice(STUDENT_A, InvoiceStatus.PAID, '5000', '5000'),
+        );
+      (db.payment.findFirst as jest.Mock).mockResolvedValue({
+        invoice_id: INVOICE_ID,
+      });
+
+      const result = await service.payInvoice(
+        ORG,
+        INVOICE_ID,
+        CASHIER_ID,
+        { amount: 5000, method: 'CASH' },
+        'retry-1',
+      );
+
+      expect(db.payment.create).not.toHaveBeenCalled();
+      expect(result.message).toBe('Payment already recorded');
+    });
+
+    it('rejects an Idempotency-Key already used for a different invoice', async () => {
+      (db.invoice.findFirst as jest.Mock).mockResolvedValue({
+        id: INVOICE_ID,
+        student_id: STUDENT_A,
+        amount_due: new Prisma.Decimal('5000'),
+        amount_paid: new Prisma.Decimal('0'),
+        status: InvoiceStatus.OPEN,
+        due_date: new Date(Date.now() + 86400000),
+      });
+      (db.payment.findFirst as jest.Mock).mockResolvedValue({
+        invoice_id: 'some-other-invoice',
+      });
+
+      await expect(
+        service.payInvoice(
+          ORG,
+          INVOICE_ID,
+          CASHIER_ID,
+          { amount: 5000, method: 'CASH' },
+          'retry-1',
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(db.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('stores a trimmed Idempotency-Key on the payment', async () => {
+      (db.invoice.findFirst as jest.Mock)
+        .mockResolvedValueOnce({
+          id: INVOICE_ID,
+          student_id: STUDENT_A,
+          amount_due: new Prisma.Decimal('5000'),
+          amount_paid: new Prisma.Decimal('0'),
+          status: InvoiceStatus.OPEN,
+          due_date: new Date(Date.now() + 86400000),
+        })
+        .mockResolvedValueOnce(
+          fakeInvoice(STUDENT_A, InvoiceStatus.PAID, '5000', '5000'),
+        );
+      (db.payment.findFirst as jest.Mock).mockResolvedValue(null);
+      (db.payment.create as jest.Mock).mockResolvedValue({
+        id: 'pay-x',
+        amount: new Prisma.Decimal('5000'),
+        status: PaymentStatus.COMPLETED,
+      });
+      (db.payment.aggregate as jest.Mock).mockResolvedValue({
+        _sum: { amount: new Prisma.Decimal('5000') },
+      });
+      (db.invoice.update as jest.Mock).mockResolvedValue({});
+
+      await service.payInvoice(
+        ORG,
+        INVOICE_ID,
+        CASHIER_ID,
+        { amount: 5000, method: 'CASH' },
+        '  retry-2  ',
+      );
+
+      expect(db.payment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ idempotency_key: 'retry-2' }),
         }),
       );
     });

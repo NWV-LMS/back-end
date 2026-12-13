@@ -1,11 +1,17 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { InvoiceStatus, PaymentStatus, UserRole } from '@prisma/client';
+import {
+  InvoiceStatus,
+  PaymentStatus,
+  StudentStatus,
+  UserRole,
+} from '@prisma/client';
 import { DatabaseService } from '../../database/database.service';
 import { GenerateInvoicesDto } from '../../libs/dto/billing/generate-invoices.dto';
 import {
@@ -104,10 +110,28 @@ export class BillingService {
   ): Promise<{ message: string; created: number; updated: number }> {
     const monthDate = parseMonthOrThrow(dto.month);
     const dueDate = monthDate; // 1st of month
+    // Exclusive upper bound: first day of the month after the one being billed.
+    const monthEnd = new Date(monthDate);
+    monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
 
     // Pull enrollments + pricing info in one go.
+    //
+    // The lifecycle filters are not cosmetic: without them a soft-deleted
+    // student, or a student in a group that already finished, is invoiced again
+    // every single month, forever, and the reminder flow chases them. There is
+    // no way for the customer to stop it either — `billing_active` is not part
+    // of any DTO — so the only exit was a database edit.
     const enrollments = await this.database.enrollment.findMany({
-      where: { organization_id: organizationId, billing_active: true },
+      where: {
+        organization_id: organizationId,
+        billing_active: true,
+        // Student must still exist as a customer.
+        student: { status: { not: StudentStatus.DELETED }, deleted_at: null },
+        // Group must still be running at the start of the billed month.
+        group: { end_date: { gte: monthDate } },
+        // Do not bill a month that started before the student enrolled.
+        enrolled_at: { lt: monthEnd },
+      },
       select: {
         id: true,
         student_id: true,
@@ -393,8 +417,14 @@ export class BillingService {
     invoiceId: string,
     cashierUserId: string,
     dto: PayInvoiceDto,
+    idempotencyKey?: string,
   ): Promise<{ message: string; invoice: InvoiceResponseDto }> {
+    const key = this.normalizeIdempotencyKey(idempotencyKey);
+    let replayed = false;
+
     await this.database.$transaction(async (tx) => {
+      // The lock serialises retries of the same request: the second one waits
+      // here until the first commits, then sees its payment below.
       await lockInvoice(tx, organizationId, invoiceId);
       const invoice = await tx.invoice.findFirst({
         where: { id: invoiceId, ...this.invoiceAccessWhere(organizationId) },
@@ -412,6 +442,28 @@ export class BillingService {
         throw new BadRequestException('Invoice is void');
       }
 
+      if (key) {
+        const existingPayment = await tx.payment.findFirst({
+          where: {
+            organization_id: organizationId,
+            idempotency_key: key,
+          },
+          select: { invoice_id: true },
+        });
+
+        if (existingPayment) {
+          if (existingPayment.invoice_id !== invoiceId) {
+            throw new ConflictException(
+              'Idempotency key was already used for a different invoice',
+            );
+          }
+          // Replay of a request whose payment is already committed. Report
+          // success with the current invoice instead of charging again.
+          replayed = true;
+          return;
+        }
+      }
+
       await tx.payment.create({
         data: {
           organization_id: organizationId,
@@ -423,6 +475,7 @@ export class BillingService {
           description: dto.description,
           cashier_user_id: cashierUserId,
           receipt_number: await this.generateReceiptNumber(organizationId),
+          idempotency_key: key ?? null,
         },
       });
 
@@ -430,7 +483,27 @@ export class BillingService {
     });
 
     const refreshed = await this.getInvoice(organizationId, invoiceId);
-    return { message: 'Payment recorded', invoice: refreshed };
+    return {
+      message: replayed ? 'Payment already recorded' : 'Payment recorded',
+      invoice: refreshed,
+    };
+  }
+
+  /**
+   * Idempotency-Key is caller-supplied, so it needs the same scepticism as any
+   * other input: blank means "not supplied", and anything longer than the
+   * column (255) is a client bug we reject up front instead of letting Postgres
+   * truncate or error.
+   */
+  private normalizeIdempotencyKey(raw?: string | null): string | undefined {
+    const key = raw?.trim();
+    if (!key) return undefined;
+    if (key.length > 255) {
+      throw new BadRequestException(
+        'Idempotency-Key must be at most 255 characters',
+      );
+    }
+    return key;
   }
 
   private toInvoiceResponse(invoice: any): InvoiceResponseDto {

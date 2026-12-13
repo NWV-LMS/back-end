@@ -26,6 +26,7 @@ export const toEnrollmentResponse = (
   enrolled_at: enrollment.enrolled_at,
   monthly_fee: enrollment.monthly_fee.toString(),
   discount_amount: enrollment.discount_amount.toString(),
+  billing_active: enrollment.billing_active,
   student: enrollment.student,
   group: enrollment.group,
 });
