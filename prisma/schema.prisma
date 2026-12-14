@@ -67,6 +67,9 @@ model User {
   role                    UserRole
   created_at              DateTime            @default(now())
   updated_at              DateTime            @default(now()) @updatedAt
+  /// Last successful password login. Null means the account never signed in
+  /// (or was created before this column existed).
+  last_login_at           DateTime?
   phone                   String              @unique
   refresh_token           String?
   teachingGroups          Group[]             @relation("GroupTeacher")

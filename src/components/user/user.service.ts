@@ -80,6 +80,12 @@ export class UserService {
     const tokens = await this.authService.generateTokens(payload);
     await this.authService.storeRefreshToken(user.id, tokens.refreshToken);
 
+    // Bookkeeping only: a failed timestamp write must never turn a valid login
+    // into an error the user cannot get past.
+    await this.database.user
+      .update({ where: { id: user.id }, data: { last_login_at: new Date() } })
+      .catch(() => undefined);
+
     return {
       ...tokens,
       // Always return API-safe DTO, not raw DB entity.

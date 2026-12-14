@@ -11,7 +11,7 @@ import { AuthService } from '../auth/auth.service';
  */
 describe('UserService.login — account enumeration hardening', () => {
   let service: UserService;
-  let db: { user: { findUnique: jest.Mock } };
+  let db: { user: { findUnique: jest.Mock; update: jest.Mock } };
   let compareSpy: jest.SpyInstance;
 
   const realUser = {
@@ -28,7 +28,9 @@ describe('UserService.login — account enumeration hardening', () => {
   };
 
   beforeEach(async () => {
-    db = { user: { findUnique: jest.fn() } };
+    db = {
+      user: { findUnique: jest.fn(), update: jest.fn().mockResolvedValue({}) },
+    };
     const authService = {
       generateTokens: jest
         .fn()
@@ -113,5 +115,30 @@ describe('UserService.login — account enumeration hardening', () => {
 
     expect(res.accessToken).toBe('access');
     expect(res.refreshToken).toBe('refresh');
+  });
+
+  it('records last_login_at on a successful login', async () => {
+    db.user.findUnique.mockResolvedValue(realUser);
+    compareSpy.mockResolvedValue(true as never);
+
+    await service.login({ phone: realUser.phone, password: 'right' } as never);
+
+    expect(db.user.update).toHaveBeenCalledWith({
+      where: { id: realUser.id },
+      data: { last_login_at: expect.any(Date) },
+    });
+  });
+
+  it('does not fail the login when the last_login_at write fails', async () => {
+    db.user.findUnique.mockResolvedValue(realUser);
+    compareSpy.mockResolvedValue(true as never);
+    db.user.update.mockRejectedValue(new Error('db down'));
+
+    const res = await service.login({
+      phone: realUser.phone,
+      password: 'right',
+    } as never);
+
+    expect(res.accessToken).toBe('access');
   });
 });

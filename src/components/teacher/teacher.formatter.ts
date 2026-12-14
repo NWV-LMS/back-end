@@ -24,6 +24,7 @@ export function formatTeacherResponse(
     bio: profile?.bio || null,
     status: profile?.status || 'INACTIVE',
     deleted_at: profile?.deleted_at ?? null,
+    last_login_at: user.last_login_at ?? null,
     created_at: user.created_at,
     updated_at: user.updated_at,
   };

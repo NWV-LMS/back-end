@@ -11,6 +11,7 @@ export class TeacherResponseDto {
   qualifications: string | null;
   bio: string | null;
   status: string;
+  last_login_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
