@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import * as request from 'supertest';
 import { AccountController } from '../../src/components/auth/accounts/account.controller';
+import { AccountMailService } from '../../src/components/auth/accounts/account-mail.service';
 import { AccountService } from '../../src/components/auth/accounts/account.service';
 import { GoogleAccountService } from '../../src/components/auth/accounts/google-account.service';
 import {
@@ -23,6 +24,7 @@ describe('Account HTTP contract (mock services, real validation/guards)', () => 
     const module = await Test.createTestingModule({
       controllers: [AccountController],
       providers: [
+        AccountMailService,
         AccountBffGuard,
         AccountSessionGuard,
         {

@@ -5,7 +5,11 @@ import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AccountService } from './account.service';
 import { GoogleAccountService } from './google-account.service';
-import { AccountBffGuard, AccountSessionGuard } from './account.guards';
+import {
+  AccountBffGuard,
+  AccountEmailGuard,
+  AccountSessionGuard,
+} from './account.guards';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import {
   AcceptInvitationDto,
@@ -30,19 +34,29 @@ export class AccountController {
     private readonly accounts: AccountService,
     private readonly google: GoogleAccountService,
   ) {}
-  @Post('register') register(@Body() dto: RegisterAccountDto) {
+  @Post('register')
+  @UseGuards(AccountEmailGuard)
+  register(@Body() dto: RegisterAccountDto) {
     return this.accounts.register(dto);
   }
-  @Post('verify-email') verify(@Body() dto: VerifyEmailDto) {
+  @Post('verify-email')
+  @UseGuards(AccountEmailGuard)
+  verify(@Body() dto: VerifyEmailDto) {
     return this.accounts.verifyEmail(dto);
   }
-  @Post('login') login(@Body() dto: AccountLoginDto) {
+  @Post('login')
+  @UseGuards(AccountEmailGuard)
+  login(@Body() dto: AccountLoginDto) {
     return this.accounts.login(dto);
   }
-  @Post('forgot-password') forgot(@Body() dto: EmailDto) {
+  @Post('forgot-password')
+  @UseGuards(AccountEmailGuard)
+  forgot(@Body() dto: EmailDto) {
     return this.accounts.forgotPassword(dto.email);
   }
-  @Post('reset-password') reset(@Body() dto: ResetPasswordDto) {
+  @Post('reset-password')
+  @UseGuards(AccountEmailGuard)
+  reset(@Body() dto: ResetPasswordDto) {
     return this.accounts.resetPassword(dto);
   }
   @Post('google/start') googleStart(@Body() dto: BrowserBindingDto) {
@@ -86,7 +100,7 @@ export class AccountController {
   ) {
     return this.accounts.linkLegacy(req.accountContext, dto);
   }
-  @Post('invitations') @UseGuards(JwtAuthGuard) invite(
+  @Post('invitations') @UseGuards(AccountEmailGuard, JwtAuthGuard) invite(
     @Req() req: AccountRequest,
     @Body() dto: CreateInvitationDto,
   ) {

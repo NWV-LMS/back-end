@@ -51,7 +51,11 @@ describe('Account authentication boundaries', () => {
       accountInvitation: { findUnique: jest.fn() },
       $transaction: jest.fn((fn) => fn(db)),
     };
-    mail = { assertConfigured: jest.fn(), send: jest.fn() };
+    mail = {
+      assertEnabled: jest.fn(),
+      assertConfigured: jest.fn(),
+      send: jest.fn(),
+    };
     service = new AccountService(db, {} as any, mail);
   });
   it('hashes bytes beyond bcrypt truncation and uses unique salts', async () => {

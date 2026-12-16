@@ -6,7 +6,13 @@ import * as nodemailer from 'nodemailer';
 export class AccountMailService {
   constructor(private readonly config: ConfigService) {}
 
+  assertEnabled() {
+    if (this.config.get('ACCOUNT_EMAIL_ENABLED') === 'false')
+      throw new ServiceUnavailableException('Account email is disabled');
+  }
+
   assertConfigured() {
+    this.assertEnabled();
     for (const name of [
       'AUTH_APP_URL',
       'AUTH_SMTP_HOST',

@@ -99,10 +99,16 @@ SMTP delivery separately without message contents or tokens.
 
 Copy .env.account-auth.example into the deployment secret store; do not commit
 real values. Keep ACCOUNT_AUTH_ENABLED=false until BFF and providers are ready.
-Required when enabled: AUTH_BFF_SECRET (32+ characters), APP_ENCRYPTION_KEY,
-AUTH_APP_URL, AUTH_SMTP_HOST/USER/PASSWORD, AUTH_MAIL_FROM, GOOGLE_CLIENT_ID,
+Required when enabled are AUTH_BFF_SECRET (32+ characters), APP_ENCRYPTION_KEY,
+AUTH_APP_URL, GOOGLE_CLIENT_ID,
 GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI. HTTPS is mandatory except loopback in
-development. SMTP requires TLS; AUTH_SMTP_PORT defaults to 587 (465 uses TLS).
+development. Use the same AUTH_BFF_SECRET and AUTH_APP_URL on both apps.
+For Google and existing phone sign-in only, set ACCOUNT_EMAIL_ENABLED=false
+on both apps. Email sign-in, registration, password recovery, verification
+and sending invitations are disabled. Existing verified users can still redeem
+invitations. When the flag is unset or true, set AUTH_SMTP_HOST, AUTH_SMTP_USER,
+AUTH_SMTP_PASSWORD and AUTH_MAIL_FROM. SMTP requires TLS. AUTH_SMTP_PORT
+defaults to 587 (465 uses TLS).
 Use distinct generated BFF/JWT/encryption secrets. Keep the encryption key stable.
 
 1. Back up the database and test the additive migration on a staging clone.

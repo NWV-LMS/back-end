@@ -79,6 +79,7 @@ export class AccountService {
   }
 
   async verifyEmail(dto: VerifyEmailDto) {
+    this.mail.assertEnabled();
     await this.db.$transaction(async (tx) => {
       const token = await tx.accountToken.findUnique({
         where: { token_hash: digest(dto.token) },
@@ -127,6 +128,7 @@ export class AccountService {
   }
 
   async login(dto: AccountLoginDto) {
+    this.mail.assertEnabled();
     const account = await this.db.account.findUnique({
       where: { email: dto.email },
     });
@@ -230,6 +232,7 @@ export class AccountService {
   }
 
   async resetPassword(dto: ResetPasswordDto) {
+    this.mail.assertEnabled();
     const passwordHash = await hashPassword(dto.password);
     await this.db.$transaction(async (tx) => {
       const token = await tx.accountToken.findUnique({

@@ -22,6 +22,23 @@ if (process.env.VERCEL !== '1') {
   process.exit(0);
 }
 
+// A schema-neutral develop preview can be pinned to one commit. A stale or
+// misplaced pin must stop the build before any database access.
+const previewSha = process.env.PREVIEW_NO_MIGRATIONS_SHA;
+if (previewSha) {
+  if (
+    process.env.VERCEL_ENV !== 'preview' ||
+    process.env.VERCEL_GIT_COMMIT_REF !== 'develop' ||
+    !/^[a-f0-9]{40}$/.test(previewSha) ||
+    previewSha !== process.env.VERCEL_GIT_COMMIT_SHA
+  ) {
+    console.error('[migrate] preview commit mismatch, stopping before database access');
+    process.exit(1);
+  }
+  console.log('[migrate] skipping database access for the pinned develop preview');
+  process.exit(0);
+}
+
 if (!process.env.DATABASE_URL) {
   console.error(
     '[migrate] DATABASE_URL is not set for this environment; refusing to deploy without migrations.',

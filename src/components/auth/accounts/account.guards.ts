@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AccountMailService } from './account-mail.service';
 import { AccountService } from './account.service';
 import { safeEqual } from './account.security';
 
@@ -29,6 +30,18 @@ export class AccountBffGuard implements CanActivate {
     return true;
   }
 }
+
+// Must run before the invitation JWT guard, which queries tenant membership.
+@Injectable()
+export class AccountEmailGuard implements CanActivate {
+  constructor(private readonly mail: AccountMailService) {}
+
+  canActivate() {
+    this.mail.assertEnabled();
+    return true;
+  }
+}
+
 @Injectable()
 export class AccountSessionGuard implements CanActivate {
   constructor(private readonly accounts: AccountService) {}

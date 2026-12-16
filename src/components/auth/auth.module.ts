@@ -4,6 +4,7 @@ import { AccountMailService } from './accounts/account-mail.service';
 import { GoogleAccountService } from './accounts/google-account.service';
 import {
   AccountBffGuard,
+  AccountEmailGuard,
   AccountSessionGuard,
 } from './accounts/account.guards';
 import { forwardRef, Module } from '@nestjs/common';
@@ -47,6 +48,7 @@ import { OrganizationModule } from '../organization/organization.module';
     AccountMailService,
     GoogleAccountService,
     AccountBffGuard,
+    AccountEmailGuard,
     AccountSessionGuard,
   ],
   exports: [AuthService],

@@ -66,10 +66,6 @@ export function validateEnvOrThrow(): void {
     }
     for (const key of [
       'AUTH_APP_URL',
-      'AUTH_SMTP_HOST',
-      'AUTH_SMTP_USER',
-      'AUTH_SMTP_PASSWORD',
-      'AUTH_MAIL_FROM',
       'GOOGLE_CLIENT_ID',
       'GOOGLE_CLIENT_SECRET',
       'GOOGLE_REDIRECT_URI',
@@ -96,9 +92,20 @@ export function validateEnvOrThrow(): void {
         errors.push(`${key} must be a valid URL`);
       }
     }
-    const port = Number(process.env.AUTH_SMTP_PORT ?? 587);
-    if (!Number.isInteger(port) || port < 1 || port > 65535)
-      errors.push('AUTH_SMTP_PORT must be a valid port');
+    if (process.env.ACCOUNT_EMAIL_ENABLED !== 'false') {
+      for (const key of [
+        'AUTH_SMTP_HOST',
+        'AUTH_SMTP_USER',
+        'AUTH_SMTP_PASSWORD',
+        'AUTH_MAIL_FROM',
+      ]) {
+        if (!isNonEmpty(process.env[key]))
+          errors.push(`${key} is required for account auth`);
+      }
+      const port = Number(process.env.AUTH_SMTP_PORT ?? 587);
+      if (!Number.isInteger(port) || port < 1 || port > 65535)
+        errors.push('AUTH_SMTP_PORT must be a valid port');
+    }
   }
 
   if (errors.length > 0) {
