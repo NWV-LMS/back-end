@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Account, AccountSession, Prisma, UserRole } from '@prisma/client';
@@ -18,6 +19,7 @@ import {
   CreateInvitationDto,
   LinkLegacyDto,
   RegisterAccountDto,
+  RegisterTestDto,
   ResetPasswordDto,
   VerifyEmailDto,
 } from './account.dto';
@@ -46,6 +48,38 @@ export class AccountService {
     private readonly auth: AuthService,
     private readonly mail: AccountMailService,
   ) {}
+
+  async registerTest(dto: RegisterTestDto) {
+    if (
+      process.env.VERCEL_ENV !== 'preview' ||
+      process.env.VERCEL_GIT_COMMIT_REF !== 'develop'
+    ) {
+      throw new NotFoundException();
+    }
+
+    const email = `test-${randomToken()}@example.invalid`;
+    const password = await bcrypt.hash(dto.password, 10);
+    return this.conflicts(() =>
+      this.db.$transaction(async (tx) => {
+        const organization = await tx.organization.create({
+          data: { name: dto.name, phone: dto.phone, email, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        await tx.user.create({
+          data: {
+            organization_id: organization.id,
+            full_name: dto.full_name,
+            phone: dto.phone,
+            email,
+            password,
+            role: 'ADMIN',
+          },
+          select: { id: true },
+        });
+        return { success: true };
+      }),
+    );
+  }
 
   async register(dto: RegisterAccountDto) {
     this.mail.assertConfigured();

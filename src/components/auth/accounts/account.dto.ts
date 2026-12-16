@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsByteLength,
   IsEmail,
   IsIn,
   IsString,
@@ -53,6 +54,17 @@ export class CreateCenterDto extends PhoneDto {
   @IsString()
   @Length(2, 100)
   name: string;
+}
+export class RegisterTestDto extends CreateCenterDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @Length(2, 100)
+  full_name: string;
+
+  @IsString()
+  @MinLength(12)
+  @IsByteLength(12, 72)
+  password: string;
 }
 export class AcceptInvitationDto extends PhoneDto {
   @IsString() @Matches(/^[A-Za-z0-9_-]{43}$/) token: string;

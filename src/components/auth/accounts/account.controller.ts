@@ -22,6 +22,7 @@ import {
   LinkLegacyDto,
   OrganizationSelectionDto,
   RegisterAccountDto,
+  RegisterTestDto,
   ResetPasswordDto,
   VerifyEmailDto,
 } from './account.dto';
@@ -34,6 +35,11 @@ export class AccountController {
     private readonly accounts: AccountService,
     private readonly google: GoogleAccountService,
   ) {}
+  @Post('register-test')
+  registerTest(@Body() dto: RegisterTestDto) {
+    return this.accounts.registerTest(dto);
+  }
+
   @Post('register')
   @UseGuards(AccountEmailGuard)
   register(@Body() dto: RegisterAccountDto) {
