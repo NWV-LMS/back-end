@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { Prisma, TeacherStatus } from '@prisma/client';
+import { getJournalAttendance } from '../journal/journal-attendance';
 import { formatTeacherResponse } from './teacher.formatter';
 
 @Injectable()
@@ -347,7 +348,7 @@ export class TeacherQueryService {
       throw new NotFoundException('Teacher not found');
     }
 
-    const [groups, totalStudents, avgAttendance] = await Promise.all([
+    const [groups, totalStudents, attendance] = await Promise.all([
       // Teacher's groups
       this.prisma.group.count({
         where: {
@@ -364,16 +365,15 @@ export class TeacherQueryService {
           },
         },
       }),
-      // Average attendance (mock data for now)
-      Promise.resolve(85), // TODO: Implement actual attendance calculation
+      getJournalAttendance(this.prisma, organizationId, { teacher_id: id }),
     ]);
 
     return {
       teacher_id: id,
       total_groups: groups,
       total_students: totalStudents,
-      average_attendance: avgAttendance,
-      performance_score: Math.min(100, (avgAttendance + groups * 5) / 2),
+      average_attendance: attendance.rate,
+      performance_score: Math.min(100, (attendance.rate + groups * 5) / 2),
     };
   }
 }

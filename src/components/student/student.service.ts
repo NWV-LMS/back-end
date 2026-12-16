@@ -447,8 +447,28 @@ export class StudentService {
     });
     const paidCurrentMonth = paymentsAgg._sum.amount ?? new Prisma.Decimal(0);
 
+    const canViewFamily =
+      actor?.role === UserRole.SUPER_ADMIN ||
+      actor?.role === UserRole.ADMIN ||
+      actor?.role === UserRole.MANAGER;
+    const relatedStudents =
+      canViewFamily && student.parent_phone?.trim()
+        ? await this.database.student.findMany({
+            where: {
+              organization_id: organizationId,
+              parent_phone: student.parent_phone,
+              id: { not: id },
+              status: { not: StudentStatus.DELETED },
+              deleted_at: null,
+            },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            select: { id: true, name: true, status: true },
+          })
+        : [];
+
     return {
       ...toStudentResponse(student),
+      related_students: relatedStudents,
       expected_monthly_fee: expectedMonthlyFee.toString(),
       paid_current_month: paidCurrentMonth.toString(),
       enrollments: student.enrollments.map((enrollment) => ({

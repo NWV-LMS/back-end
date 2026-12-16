@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import {
-  AttendanceStatus,
-  CourseStatus,
-  LeadStatus,
-  StudentStatus,
-} from '@prisma/client';
+import { CourseStatus, LeadStatus, Prisma, StudentStatus } from '@prisma/client';
 import { DatabaseService } from '../../database/database.service';
+import { getJournalAttendance } from '../journal/journal-attendance';
 import { QueryDashboardDto } from '../../libs/dto/dashboard/query-dashboard.dto';
 import {
   DashboardSummaryDto,
@@ -52,9 +47,6 @@ export class DashboardService {
     const paymentsWhere: Prisma.PaymentWhereInput = {
       organization_id: organizationId,
     };
-    const attendanceWhere: Prisma.AttendanceWhereInput = {
-      organization_id: organizationId,
-    };
     const progressWhere: Prisma.ProgressWhereInput = {
       organization_id: organizationId,
     };
@@ -77,11 +69,6 @@ export class DashboardService {
       if (from) paidAt.gte = from;
       if (to) paidAt.lte = to;
       paymentsWhere.paid_at = paidAt;
-
-      const markedAt: { gte?: Date; lte?: Date } = {};
-      if (from) markedAt.gte = from;
-      if (to) markedAt.lte = to;
-      attendanceWhere.marked_at = markedAt;
     }
 
     const [
@@ -99,8 +86,7 @@ export class DashboardService {
       groupsTotal,
       enrollmentsTotal,
       paymentsAgg,
-      attendancePresent,
-      attendanceAbsent,
+      attendance,
       progressTotal,
       progressCompleted,
       upcomingLessons,
@@ -139,11 +125,8 @@ export class DashboardService {
         _count: { _all: true },
         _sum: { amount: true },
       }),
-      this.database.attendance.count({
-        where: { ...attendanceWhere, status: AttendanceStatus.PRESENT },
-      }),
-      this.database.attendance.count({
-        where: { ...attendanceWhere, status: AttendanceStatus.ABSENT },
+      getJournalAttendance(this.database, organizationId, {
+        date: from || to ? { gte: from, lte: to } : undefined,
       }),
       this.database.progress.count({ where: progressWhere }),
       this.database.progress.count({
@@ -151,12 +134,6 @@ export class DashboardService {
       }),
       this.getUpcomingLessons(organizationId),
     ]);
-
-    const attendanceTotal = attendancePresent + attendanceAbsent;
-    const attendanceRate =
-      attendanceTotal === 0
-        ? 0
-        : Math.round((attendancePresent / attendanceTotal) * 100);
 
     const progressCompletionRate =
       progressTotal === 0
@@ -185,9 +162,9 @@ export class DashboardService {
       enrollmentsTotal,
       paymentsCount: paymentsAgg._count._all,
       paymentsTotalAmount,
-      attendancePresent,
-      attendanceAbsent,
-      attendanceRate,
+      attendancePresent: attendance.present,
+      attendanceAbsent: attendance.absent,
+      attendanceRate: attendance.rate,
       progressTotal,
       progressCompleted,
       progressCompletionRate,
