@@ -93,6 +93,26 @@ describe('develop preview test center registration', () => {
     expect(await bcrypt.compare(input.password, admin.password)).toBe(true);
   });
 
+  it('allows explicit local development only with an isolated database', async () => {
+    process.env = {
+      NODE_ENV: 'development',
+      LOCAL_TEST_REGISTRATION: 'true',
+      DATABASE_URL: 'postgresql://localhost:5432/bilim_dev',
+    };
+    await expect(service.registerTest(dto)).resolves.toEqual({ success: true });
+    for (const url of [
+      'postgresql://example.org/bilim_dev',
+      'postgresql://localhost/production',
+      'postgresql://localhost/bilim_dev?host=remote',
+    ]) {
+      process.env.DATABASE_URL = url;
+      await expect(service.registerTest(dto)).rejects.toThrow(
+        NotFoundException,
+      );
+    }
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+  });
+
   it('returns 409 when the phone is taken', async () => {
     tx.user.create.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('duplicate', {

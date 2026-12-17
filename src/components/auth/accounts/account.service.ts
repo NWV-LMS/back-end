@@ -1,3 +1,4 @@
+import { localRegistrationEnabled } from './local-registration';
 import {
   BadRequestException,
   ConflictException,
@@ -51,8 +52,9 @@ export class AccountService {
 
   async registerTest(dto: RegisterTestDto) {
     if (
-      process.env.VERCEL_ENV !== 'preview' ||
-      process.env.VERCEL_GIT_COMMIT_REF !== 'develop'
+      !localRegistrationEnabled() &&
+      (process.env.VERCEL_ENV !== 'preview' ||
+        process.env.VERCEL_GIT_COMMIT_REF !== 'develop')
     ) {
       throw new NotFoundException();
     }

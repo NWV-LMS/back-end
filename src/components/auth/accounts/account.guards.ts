@@ -1,3 +1,4 @@
+import { localRegistrationEnabled } from './local-registration';
 import {
   CanActivate,
   ExecutionContext,
@@ -14,7 +15,14 @@ import { safeEqual } from './account.security';
 export class AccountBffGuard implements CanActivate {
   constructor(private readonly config: ConfigService) {}
   canActivate(context: ExecutionContext) {
-    if (this.config.get('ACCOUNT_AUTH_ENABLED') !== 'true')
+    if (
+      this.config.get('ACCOUNT_AUTH_ENABLED') !== 'true' &&
+      !(
+        localRegistrationEnabled() &&
+        Reflect.getMetadata('localTestRegistration', context.getHandler()) ===
+          true
+      )
+    )
       throw new NotFoundException();
     const secret = this.config.get<string>('AUTH_BFF_SECRET');
     const supplied = context.switchToHttp().getRequest().headers[

@@ -1,7 +1,15 @@
 import { AccountContext } from './account.service';
 import { JwtPayload } from '../../../libs/types/auth';
 type AccountRequest = { accountContext: AccountContext; user: JwtPayload };
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Req,
+  SetMetadata,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AccountService } from './account.service';
 import { GoogleAccountService } from './google-account.service';
@@ -36,6 +44,7 @@ export class AccountController {
     private readonly google: GoogleAccountService,
   ) {}
   @Post('register-test')
+  @SetMetadata('localTestRegistration', true)
   registerTest(@Body() dto: RegisterTestDto) {
     return this.accounts.registerTest(dto);
   }
